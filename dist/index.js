@@ -416,7 +416,11 @@ async function traceWorkflowRunJobs({ provider, workflowRunJobs, }) {
             const firstJob = workflowRunJobs.jobs[0];
             const queueCtx = api_1.trace.setSpan(api_1.ROOT_CONTEXT, rootSpan);
             const queueSpan = tracer.startSpan("Queued", { startTime }, queueCtx);
-            queueSpan.end(new Date(firstJob.started_at));
+            // firstJob.started_at can precede startTime (clock skew) or be
+            // null/undefined (-> epoch 1970), which underflows OTel's unsigned
+            // nanosecond duration to ~2^64 ms. Clamp so end never precedes start,
+            // mirroring the job span clamp below.
+            queueSpan.end(new Date(Math.max(startTime.getTime(), new Date(firstJob.started_at).getTime())));
         }
         for (let i = 0; i < workflowRunJobs.jobs.length; i++) {
             const job = workflowRunJobs.jobs[i];
